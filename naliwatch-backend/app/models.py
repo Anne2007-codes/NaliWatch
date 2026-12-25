@@ -303,3 +303,31 @@ class ReportFollowUp(Base):
     called_back_at: Mapped[datetime | None] = mapped_column(TS)
     plate: Mapped[str | None] = mapped_column(String(20))
     outcome: Mapped[str | None] = mapped_column(Text)
+
+
+class Worker(Base):
+    """Driver or helper. Health data is only a fit flag and its expiry, never reports or diagnoses."""
+    __tablename__ = "workers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    operator_id: Mapped[int] = mapped_column(ForeignKey("operators.id"), index=True)
+    driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    namaste_id: Mapped[str | None] = mapped_column(String(60))
+    training_on: Mapped[date | None] = mapped_column(Date)
+    training_valid_until: Mapped[date | None] = mapped_column(Date)
+    medical_fit: Mapped[bool] = mapped_column(Boolean, default=False)
+    fit_valid_until: Mapped[date | None] = mapped_column(Date)
+
+
+class KitCheck(Base):
+    __tablename__ = "kit_checks"
+    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id"), primary_key=True)
+    items: Mapped[list] = mapped_column(JSON)
+    checked_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(TS, default=now)
+
+
+class TripFuel(Base):
+    __tablename__ = "trip_fuel"
+    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id"), primary_key=True)
+    litres: Mapped[float] = mapped_column(Float)

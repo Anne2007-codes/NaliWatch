@@ -41,6 +41,7 @@ if not mine:
     raise SystemExit("this driver has no planned trip (try --driver with the other seed driver, or re-seed)")
 trip = mine[0]
 tid = trip["id"]
+ok(driver.post(f"/trips/{tid}/checklist", json={"items": ["gloves", "mask", "boots", "gas_detector", "pump_and_hose"]}))
 ok(driver.post(f"/trips/{tid}/start", json={"consent_gps": True}))
 
 import io

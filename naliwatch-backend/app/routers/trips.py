@@ -12,12 +12,13 @@ from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_roles
 from ..geo import point
-from ..models import ACTIVE_TRIP, Driver, GpsPoint, Job, Trip, TripStop, User, now
+from ..models import ACTIVE_TRIP, Driver, GpsPoint, Job, KitCheck, Trip, TripStop, User, Worker, now
 from ..schemas import GpsBatch, PlanRequest, StartTrip, StopConfirm, StopFigure
 from ..security import gen_otp, hash_otp
 from ..serializers import trip_out
 from ..services import notifications, routing
 from ..services.prediction import predict_due_date
+from ..services.welfare import blockers
 
 router = APIRouter(prefix="/trips", tags=["trips"])
 
@@ -105,6 +106,11 @@ def start(trip_id: int, body: StartTrip, user: User = Depends(require_roles("dri
         raise HTTPException(400, "GPS consent is required to start a shift")
     if trip.status != "planned":
         raise HTTPException(409, f"trip is {trip.status}")
+    problems = blockers(db.scalar(select(Worker).where(Worker.driver_id == trip.driver_id)), date.today())
+    if problems:
+        raise HTTPException(409, "cannot start: " + "; ".join(problems))
+    if not db.get(KitCheck, trip.id):
+        raise HTTPException(409, "complete the equipment checklist first")
     if not user.consent_at:
         user.consent_at = now()
     trip.status, trip.started_at = "in_progress", now()

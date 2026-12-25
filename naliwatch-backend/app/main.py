@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import init_db
-from .routers import admin, auth, bot, dev, flags, health, jobs, map, metrics, plant, reports, tanks, trips, ws, extras
+from .routers import admin, auth, bot, dev, flags, health, jobs, map, metrics, plant, reports, tanks, trips, ws, extras, welfare
 
 
 @asynccontextmanager
@@ -21,7 +21,7 @@ app = FastAPI(title="NaliWatch API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-for r in (auth, tanks, reports, health, jobs, trips, plant, flags, admin, map, metrics, bot, ws, dev, extras):
+for r in (auth, tanks, reports, health, jobs, trips, plant, flags, admin, map, metrics, bot, ws, dev, extras, welfare):
     app.include_router(r.router)
 
 

@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.db import Base, SessionLocal, engine, init_db
 from app.geo import assign_ward, from_geojson, point
-from app.models import (Driver, HealthSignal, Operator, Plant, Property, Report, Tank, User, Vehicle, Ward, now)
+from app.models import (Driver, HealthSignal, Operator, Plant, Property, Report, Tank, User, Vehicle, Ward, Worker, now)
 from app.services import clustering, prediction, scheduling
 
 random.seed(7)
@@ -54,7 +54,12 @@ def main():
         user(db, "+919000000003", "operator", "Operator Manager", operator_id=op.id)
         for i, ph in enumerate(("+919000000004", "+919000000005"), start=1):
             u = user(db, ph, "driver", f"Driver {i}", operator_id=op.id)
-            db.add(Driver(user_id=u.id, operator_id=op.id, name=u.name, licence=f"DL-{i}"))
+            d = Driver(user_id=u.id, operator_id=op.id, name=u.name, licence=f"DL-{i}")
+            db.add(d)
+            db.flush()
+            valid = date.today() + timedelta(days=365)
+            db.add(Worker(operator_id=op.id, driver_id=d.id, name=u.name, training_on=date.today(),
+                          training_valid_until=valid, medical_fit=True, fit_valid_until=valid))
         user(db, "+919000000006", "plant", "Plant Staff", plant_id=plant.id)
         asha = user(db, "+919000000007", "asha", "ASHA Worker", ward=ward)
         reporter = user(db, "+919000000008", "reporter", "Volunteer")
