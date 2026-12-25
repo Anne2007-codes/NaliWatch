@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     otp_dev_echo: bool = False
 
     # AI provider for report triage: auto | gemini | anthropic  (auto = whichever key is set, Gemini first)
-    ai_provider: str = "auto"
+    ai_provider: str = "anthropic"
     # Gemini (free tier works)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
@@ -56,7 +56,7 @@ class Settings(BaseSettings):
 
     # ---- decisions the plan leaves open (placeholders) ----
     volume_tolerance_pct: float = 10.0
-    volume_tolerance_min_litres: int = 100
+    volume_tolerance_min_litres: int = 0
     fill_limit: float = 0.33
     sludge_litres_per_person_day: float = 0.15
     manual_cleaning_responder_phone: str = ""
@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     gps_gap_minutes: int = 10
     retention_photo_days: int = 180
     retention_gps_days: int = 90
-    trip_window_hours: int = 12
+    trip_window_hours: int = 3  # after the last pick-up (proposed)
     default_job_litres: int = 1000
 
     # abuse limits

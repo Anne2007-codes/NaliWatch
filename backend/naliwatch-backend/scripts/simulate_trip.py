@@ -43,11 +43,21 @@ trip = mine[0]
 tid = trip["id"]
 ok(driver.post(f"/trips/{tid}/start", json={"consent_gps": True}))
 
+import io
+from PIL import Image
+buf = io.BytesIO(); Image.new("RGB", (32, 32)).save(buf, "JPEG")
+
+
+def photo(client, **data):
+    ok(client.post(f"/trips/{tid}/photos", data=data, files={"photo": ("p.jpg", buf.getvalue(), "image/jpeg")}))
+
+
 total = 0
 for s in trip["stops"]:
-    otp = ok(driver.post(f"/trips/{tid}/stops/{s['id']}/otp"))
     litres = int(s["estimated_litres"] * 0.95)
+    otp = ok(driver.post(f"/trips/{tid}/stops/{s['id']}/otp", json={"volume_pumped_litres": litres}))
     total += litres
+    photo(driver, kind="pickup", stop_id=s["id"], lat=s["lat"], lng=s["lng"])
     ok(driver.post(f"/trips/{tid}/stops/{s['id']}/confirm",
                    json={"otp": otp.get("dev_otp"), "volume_pumped_litres": litres, "lat": s["lat"], "lng": s["lng"]}))
     print(f"  stop {s['sequence']}: pumped {litres} L")
@@ -67,6 +77,7 @@ ok(driver.post(f"/trips/{tid}/finish"))
 if a.mode == "skipped":
     print("force-expiring:", ok(admin.post("/dev/flag-skipped")))
 else:
+    photo(plant, kind="plant", lat=path[-1][0], lng=path[-1][1])
     received = total if a.mode == "matched" else int(total * 0.6)
     print("plant says:", ok(plant.post("/plant/disposals", json={"trip_id": tid, "volume_received_litres": received})))
 

@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, kv
 from ..db import get_db
 from ..deps import current_user, require_roles, ward_clause
-from ..models import Job, Property, Tank, User, now
+from ..models import Job, Operator, Property, Tank, TripStop, User, now
 from ..schemas import JobCreate
 from ..serializers import job_out
 from ..services import prediction, scheduling
@@ -62,6 +62,13 @@ def list_jobs(status: str | None = None, limit: int = Query(50, le=200), offset:
     return [job_out(j, user) for j in rows]
 
 
+@router.get("/jobs/codes")
+def pickup_codes(user: User = Depends(require_roles("household")), db: Session = Depends(get_db)):
+    q = select(TripStop).join(Job, TripStop.job_id == Job.id).join(Tank, Job.tank_id == Tank.id) \
+        .join(Property, Tank.property_id == Property.id).where(Property.owner_id == user.id)
+    return [{"tank_id": s.job.tank_id, "code": c} for s in db.scalars(q) if (c := kv.r.get(f"stopcode:{s.id}"))]
+
+
 @router.get("/priority/tanks")
 def priority_tanks(limit: int = Query(50, le=200), user: User = Depends(require_roles("officer")),
                    db: Session = Depends(get_db)):
@@ -91,6 +98,9 @@ def accept(job_id: int, user: User = Depends(require_roles("operator")), db: Ses
     job = _get_job(db, user, job_id)
     if job.status != "offered":
         raise HTTPException(409, f"job is {job.status}")
+    op = db.get(Operator, job.operator_id)
+    if not op or op.status != "active" or op.valid_until < now().date():
+        raise HTTPException(403, "operator certificate is not valid")
     scheduling.accept_job(db, job)
     audit.log(db, user, "accept", f"job:{job.id}")
     db.commit()

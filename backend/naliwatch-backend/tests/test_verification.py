@@ -9,7 +9,7 @@ PLANT = box(73.89, 18.49, 73.91, 18.51)  # lng/lat
 
 
 def fixes(inside=True, gap=False):
-    pts = [Fix(T0 + timedelta(minutes=m), 18.50, 73.85) for m in (0, 5, 10)]
+    pts = [Fix(T0 + timedelta(minutes=m), 18.50, 73.85) for m in range(0, 61 if not gap else 11, 5)]
     if gap:
         pts.append(Fix(T0 + timedelta(minutes=60), 18.50, 73.86))
     if inside:
@@ -53,6 +53,22 @@ def test_unauthorized_plant_and_no_stops():
     assert "no_confirmed_stops" in run(1000, fixes(), stops=0)[0]
 
 
+def test_gps_loss_flags_even_if_plant_reached():
+    assert run(1000, fixes(gap=True))[0] == ["gps_lost"]
+
+
+def test_ten_percent_has_no_litre_floor():
+    assert not volume_ok(200, 290, 10, 0)[0]
+
+
 def test_helpers():
     assert entered_geofence(fixes(), PLANT, T0, T0 + timedelta(hours=12))
     assert find_gaps(fixes(gap=True), 10)
+
+
+def test_long_stop_after_last_pickup():
+    from app.services.verification import long_stop
+    parked = [Fix(T0 + timedelta(minutes=m), 18.50, 73.85) for m in range(1, 30, 5)]
+    assert long_stop(parked, PLANT, T0)
+    assert not long_stop(parked[:3], PLANT, T0)
+    assert not long_stop([Fix(f.t, 18.50, 73.90) for f in parked], PLANT, T0)  # waiting at the plant is fine

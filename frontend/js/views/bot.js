@@ -5,7 +5,7 @@ function bubble(m){
 if(m.typing)return `<div class="m bot typ"><i></i><i></i><i></i></div>`;
 if(m.img)return `<div class="m me pic"><img src="${m.img}" alt="Photo sent in chat"><small>${m.t||""}</small></div>`;
 if(m.vo)return `<div class="m me vo"><span class="wf">${"<i></i>".repeat(16)}</span> 0:07<small>${m.t||""}</small></div>`;
-if(m.ai)return `<div class="m bot wide">${aiCard(m.ai,{noAdv:1})}<button class="btn g" onclick="seeOnMap('${m.ai.id}')">See ${m.ai.id} on the map</button></div>`;
+if(m.ai)return `<div class="m bot wide">${aiCard(m.ai,{noAdv:1})}</div>`;
 return `<div class="m ${m.w}">${esc(m.t)}${m.tick?'<span class="tk">✓✓</span>':""}</div>`}
 function bot(){if(!chat.length)chat=[{w:"bot",t:BG.w}];
 return `<h1>WhatsApp-style chat</h1><div class="split"><div class="card"><div class="wah"><b>NaliWatch</b><small>${bq?"typing…":"online"}</small></div><div class="chat" id="ch">${chat.map(bubble).join("")}</div>

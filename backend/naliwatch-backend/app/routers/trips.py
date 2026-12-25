@@ -2,6 +2,8 @@ import hmac
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from geoalchemy2.shape import to_shape
+from shapely.geometry import Point
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,7 +13,7 @@ from ..db import get_db
 from ..deps import current_user, require_roles
 from ..geo import point
 from ..models import ACTIVE_TRIP, Driver, GpsPoint, Job, Trip, TripStop, User, now
-from ..schemas import GpsBatch, PlanRequest, StartTrip, StopConfirm
+from ..schemas import GpsBatch, PlanRequest, StartTrip, StopConfirm, StopFigure
 from ..security import gen_otp, hash_otp
 from ..serializers import trip_out
 from ..services import notifications, routing
@@ -84,7 +86,7 @@ def list_trips(status: str | None = None, user: User = Depends(require_roles("op
     if status:
         q = q.where(Trip.status == status)
     trips = [t for t in db.scalars(q.order_by(Trip.created_at.desc()).limit(100)) if _visible(db, user, t)]
-    return [trip_out(t, user) for t in trips]
+    return [{**trip_out(t, user), "at_plant": bool(kv.r.get(f"atplant:{t.id}"))} for t in trips]
 
 
 @router.get("/{trip_id}")
@@ -129,7 +131,7 @@ def gps(trip_id: int, body: GpsBatch, user: User = Depends(require_roles("driver
 
 
 @router.post("/{trip_id}/stops/{stop_id}/otp")
-def request_stop_otp(trip_id: int, stop_id: int, user: User = Depends(require_roles("driver")),
+def request_stop_otp(trip_id: int, stop_id: int, body: StopFigure, user: User = Depends(require_roles("driver")),
                      db: Session = Depends(get_db)):
     """Driver at the tank asks for a code. It goes to the household, who read it out to the driver."""
     trip = _driver_trip(db, user, trip_id)
@@ -145,7 +147,9 @@ def request_stop_otp(trip_id: int, stop_id: int, user: User = Depends(require_ro
     kv.r.setex(f"stopotp:{stop.id}", 900, hash_otp(f"stop:{stop.id}", code))
     kv.r.delete(f"stopotp_try:{stop.id}")
     # WhatsApp/Telegram first, SMS fallback (printed code on the QR plate is an alternative: decision pending)
-    notifications.notify_user(owner, f"NaliWatch: your tanker pump-out code is {code}. Share it only with the driver at your door.")
+    notifications.notify_user(owner, f"NaliWatch: the driver recorded {body.volume_pumped_litres} litres. If that is right, give the driver code {code}. If you cannot confirm it, do not share the code.")
+    kv.r.setex(f"stopcode:{stop.id}", 900, code)
+    kv.r.setex(f"stopvol:{stop.id}", 900, body.volume_pumped_litres)
     return {"otp_required": True, **({"dev_otp": code} if settings.otp_dev_echo else {})}
 
 
@@ -159,16 +163,19 @@ def confirm_stop(trip_id: int, stop_id: int, body: StopConfirm, user: User = Dep
     if stop.confirmed_at:
         raise HTTPException(409, "stop already confirmed")
     owner = stop.job.tank.prop.owner if stop.job.tank else None
-    if owner:
+    if owner and not body.household_unconfirmed:
+        if kv.r.get(f"stopvol:{stop.id}") != str(body.volume_pumped_litres):
+            raise HTTPException(409, "the figure changed or the code expired: send a new code")
         tries = kv.r.incr(f"stopotp_try:{stop.id}")
         kv.r.expire(f"stopotp_try:{stop.id}", 900)
         stored = kv.r.get(f"stopotp:{stop.id}")
         if tries > 5 or not body.otp or not stored or not hmac.compare_digest(stored, hash_otp(f"stop:{stop.id}", body.otp)):
             raise HTTPException(401, "wrong or expired code")
         kv.r.delete(f"stopotp:{stop.id}")
+        kv.r.delete(f"stopcode:{stop.id}")
     t = now()
     stop.arrival_time = stop.arrival_time or t
-    stop.volume_pumped_litres, stop.otp_confirmed, stop.confirmed_at = body.volume_pumped_litres, owner is not None, t
+    stop.volume_pumped_litres, stop.otp_confirmed, stop.confirmed_at = body.volume_pumped_litres, owner is not None and not body.household_unconfirmed, t
     if body.lat is not None and body.lng is not None:
         stop.confirm_location = point(body.lat, body.lng)
     job: Job = stop.job
@@ -193,3 +200,17 @@ def finish(trip_id: int, user: User = Depends(require_roles("driver")), db: Sess
     db.commit()
     events.publish("trip", None, id=trip.id, status=trip.status)
     return {"status": trip.status}
+
+
+@router.post("/{trip_id}/arrived")
+def arrived(trip_id: int, body: dict, user: User = Depends(require_roles("driver")), db: Session = Depends(get_db)):
+    trip = _driver_trip(db, user, trip_id)
+    if trip.status != "awaiting_plant":
+        raise HTTPException(409, f"trip is {trip.status}")
+    here = Point(float(body["lng"]), float(body["lat"]))
+    if not to_shape(trip.plant.geofence).covers(here):
+        raise HTTPException(409, "you are not inside the plant geofence yet")
+    kv.r.setex(f"atplant:{trip.id}", 86400, "1")
+    audit.log(db, user, "arrived_plant", f"trip:{trip.id}")
+    db.commit()
+    return {"arrived": True}

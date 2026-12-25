@@ -25,7 +25,7 @@ async function login(){
 }
 function logout(){api.setSession("",null);logged=false;otp=false;me=null;nwLive=false;go("home")}
 const V={home:homeV,household,report,asha,bot,officer,operator:opV,driver:driverV,plant:plantV,flags:flagsV,admin:adminV,pub:pubV};
-function draw(){const k=(location.hash||"#home").slice(1);const f=V[k]||homeV;const a=document.activeElement&&document.activeElement.id,pos=window.scrollY;nav();modal();$("#v").innerHTML=banner(k)+f()+(toast?`<div class="toast" role="status">${esc(toast)}</div>`:"");if(a&&$("#"+a)&&$("#"+a).tagName!="BUTTON")$("#"+a).focus();updateMap();demoUI();window.scrollTo(0,pos)}
+function draw(){$("#demo").hidden=!!logged;const k=guard((location.hash||"#home").slice(1));const f=V[k]||homeV;const a=document.activeElement&&document.activeElement.id,pos=window.scrollY;nav();modal();$("#v").innerHTML=banner(k)+f()+(toast?`<div class="toast" role="status">${esc(toast)}</div>`:"");if(a&&$("#"+a)&&$("#"+a).tagName!="BUTTON")$("#"+a).focus();updateMap();demoUI();window.scrollTo(0,pos)}
 addEventListener("hashchange",()=>{sel=null;const v=$("#v");v.classList.add("pg");draw();reveal();scrollTo(0,0);setTimeout(()=>v.classList.remove("pg"),700)});
 (async()=>{try{if(token){me=await api.me();api.setSession(token,me);rs0=ROLE_VIEW[me.role]||rs0;await loadLive()}}catch(e){api.setSession("",null);logged=false}draw();reveal()})();
 addEventListener("keydown",e=>{if(e.key=="Escape"&&sgn)cl()});

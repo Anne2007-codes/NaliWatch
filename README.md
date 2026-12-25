@@ -35,7 +35,9 @@ Proposed targets. Baselines are measured in the first two weeks.
 | Tanks emptied on schedule | Completed trips vs due date | 80% |
 | Trips with a verified drop | Plant confirmation matched to trip | 95% |
 | Flagged trips reviewed | Time from flag to officer decision | Within 24 hours |
-| Manual cleaning report to dispatch | Report time to operator assigned | Under 2 hours |
+| Manual cleaning: responder calls back | Report time to call-back | Within 5 minutes |
+| Manual cleaning: certified operator assigned | Report time to operator accepting | Within 30 minutes |
+| Operators still active at week 4 | Operators who started | All |
 | Report to resolution | Report time to ticket closed | Median under 3 days |
 
 ---
@@ -58,7 +60,7 @@ flowchart LR
 
 ### Verification rule
 
-A trip counts as verified only when it reaches a plant geofence inside its time window **and** the volume received is within a tolerance of the volume pumped. The municipality sets the tolerance. Any other result creates a flag.
+A trip is verified only if it reaches the plant geofence within 3 hours of the last pick-up and the volume received is within 10% of the confirmed volume (both proposed). A flag is also raised when a figure exceeds tank capacity, GPS is lost for more than 10 minutes, or the household cannot confirm the figure.
 
 ---
 
@@ -120,7 +122,7 @@ External services: WhatsApp provider, Claude API, speech to text, OSRM routing.
 
 | Layer | Choice |
 |---|---|
-| Web app | Next.js, TypeScript, Tailwind |
+| Web app | Plain HTML, CSS and JavaScript |
 | Maps | MapLibre GL JS with OpenStreetMap tiles |
 | Driver app | Progressive web app first; Android app via Capacitor later (browsers limit GPS when the screen is off) |
 | Backend API | Python with FastAPI |
@@ -311,4 +313,4 @@ The biggest risk is adoption, not technology. Operators, drivers and plant staff
 
 ---
 
-*Source: NaliWatch Product and Build Plan, Nov 14, 2026.*
+*Source: NaliWatch Product and Build Plan, revised draft, 25 December 2026.*

@@ -46,8 +46,8 @@ def trip_out(t: Trip, viewer: User) -> dict:
         lat, lng = latlng(s.job.location)
         stops.append({"id": s.id, "sequence": s.sequence, "job_id": s.job_id, "lat": lat, "lng": lng,
                       "address": s.job.tank.prop.address if s.job.tank else None,
-                      "estimated_litres": s.job.estimated_litres, "arrival_time": s.arrival_time,
-                      "volume_pumped_litres": s.volume_pumped_litres, "otp_confirmed": s.otp_confirmed,
+                      "estimated_litres": None if viewer.role == "plant" else s.job.estimated_litres, "arrival_time": s.arrival_time,
+                      "volume_pumped_litres": None if viewer.role == "plant" else s.volume_pumped_litres, "otp_confirmed": s.otp_confirmed,
                       "confirmed": s.confirmed_at is not None})
     return {"id": t.id, "status": t.status, "planned_date": t.planned_date, "operator_id": t.operator_id,
             "vehicle": {"id": t.vehicle.id, "plate": t.vehicle.plate, "capacity_litres": t.vehicle.capacity_litres},

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from statistics import median
 
 from fastapi import APIRouter, Depends
@@ -18,7 +18,7 @@ def _pct(a: int, b: int) -> float | None:
 
 @router.get("/kpis")
 def kpis(user: User = Depends(require_roles("officer")), db: Session = Depends(get_db)):
-    """The five pilot targets from the plan, computed from live data."""
+    """Pilot targets from the plan, computed from live data."""
     w = user.ward if user.role == "officer" else None
     today = date.today()
 
@@ -38,14 +38,18 @@ def kpis(user: User = Depends(require_roles("officer")), db: Session = Depends(g
     hrs = [(f.reviewed_at - f.created_at).total_seconds() / 3600 for f in db.scalars(fq)]
 
     mq = select(Report).where(Report.type == "manual_cleaning", Report.duplicate_of_id.is_(None))
-    rq = select(Report).where(Report.resolved_at.isnot(None))
+    rq = select(Report).where(Report.resolved_at.isnot(None), Report.type != "manual_cleaning")
     if w:
         mq, rq = mq.where(Report.ward == w), rq.where(Report.ward == w)
-    dispatch_min = []
+    assign_min, due = [], 0
     for r in db.scalars(mq):
-        j = db.scalar(select(Job).where(Job.report_id == r.id, Job.assigned_at.isnot(None)))
-        if j:
-            dispatch_min.append((j.assigned_at - r.created_at).total_seconds() / 60)
+        j = db.scalar(select(Job).where(Job.report_id == r.id))
+        mins = (j.scheduled_at - r.created_at).total_seconds() / 60 if j and j.scheduled_at else None
+        if mins is not None:
+            assign_min.append(mins)
+        # an unaccepted report counts as a miss once 30 minutes have passed
+        if mins is not None or (datetime.now(timezone.utc) - r.created_at).total_seconds() > 1800:
+            due += 1
     res_days = [(r.resolved_at - r.created_at).total_seconds() / 86400 for r in db.scalars(rq)]
 
     return {
@@ -53,9 +57,9 @@ def kpis(user: User = Depends(require_roles("officer")), db: Session = Depends(g
         "trips_with_verified_drop": {"pct": _pct(verified, len(trips)), "target": 95, "n": len(trips)},
         "flags_reviewed_within_24h": {"pct": _pct(sum(1 for h in hrs if h <= 24), len(hrs)), "target": 100,
                                       "median_hours": round(median(hrs), 1) if hrs else None, "n": len(hrs)},
-        "manual_cleaning_dispatch_under_2h": {"pct": _pct(sum(1 for m in dispatch_min if m <= 120), len(dispatch_min)),
-                                              "median_minutes": round(median(dispatch_min), 1) if dispatch_min else None,
-                                              "n": len(dispatch_min)},
+        "manual_cleaning_operator_within_30m": {"pct": _pct(sum(1 for n in assign_min if n <= 30), due),
+                                               "median_minutes": round(median(assign_min), 1) if assign_min else None,
+                                               "n": due},
         "report_to_resolution": {"median_days": round(median(res_days), 1) if res_days else None, "target_days": 3,
                                  "n": len(res_days)},
     }

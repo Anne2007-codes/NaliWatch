@@ -13,9 +13,12 @@ from ..errors import RateLimited, Rejected
 from ..geo import assign_ward, point
 from ..models import HealthSignal, User, now
 from ..security import normalize_phone
-from . import intake
+from . import classifier, intake
 
 TTL = 1800
+
+SAFETY = ("If anyone is inside a tank or has collapsed, call 112 now. Do not go in after them.\n"
+          "अगर कोई टैंक के अंदर है या बेहोश है, तो तुरंत 112 पर कॉल करें। उसके पीछे अंदर न जाएँ।\n")
 
 WELCOME = (
     "NaliWatch\n"
@@ -95,6 +98,8 @@ def handle(db, msg: Incoming) -> str:
 
     has_evidence = state.get("text") or state.get("has_photo") or state.get("has_audio")
     if "lat" not in state:
+        if any(w in low for w in classifier.MANUAL_WORDS):
+            return SAFETY + "Now share the location (📎 > Location)."
         return "Got it. Now share the location (📎 > Location). / Ab location bhejiye."
     if not has_evidence:
         return "Location saved. Now send a photo, a voice note or a message. / Ab photo, voice note ya message bhejiye."
@@ -114,9 +119,10 @@ def handle(db, msg: Incoming) -> str:
         user.consent_at = now()
     _clear(msg.sender)
     r = res.report
+    if res.duplicate and r.type == "manual_cleaning":
+        return SAFETY + f"This place is already reported (ticket #{r.duplicate_of_id})."
     if res.duplicate:
         return f"Thanks. Someone already reported this place (ticket #{r.duplicate_of_id}). We added your report. / Dhanyavaad."
     if r.type == "manual_cleaning":
-        return (f"Ticket #{r.id}: this is treated as an emergency and a certified operator is being sent. "
-                "Please keep people away from the tank. / Aapatkaal: operator bheja ja raha hai.")
+        return SAFETY + f"Ticket #{r.id}: emergency recorded. Keep people away from the tank."
     return f"Ticket #{r.id} received ({r.type}). Thank you. / Aapki shikayat darj ho gayi."

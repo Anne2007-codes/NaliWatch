@@ -129,8 +129,13 @@ class GpsBatch(BaseModel):
     points: list[GpsIn] = Field(max_length=500)
 
 
+class StopFigure(BaseModel):
+    volume_pumped_litres: int = Field(gt=0, le=100000)
+
+
 class StopConfirm(BaseModel):
     otp: str | None = None
+    household_unconfirmed: bool = False  # household cannot confirm the figure: trip goes to review
     volume_pumped_litres: int = Field(gt=0, le=100000)
     lat: float | None = None
     lng: float | None = None

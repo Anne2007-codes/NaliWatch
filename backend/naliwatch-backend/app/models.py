@@ -273,3 +273,33 @@ class AuditLog(Base):
     record: Mapped[str] = mapped_column(String(60))
     detail: Mapped[dict | None] = mapped_column(JSON)
     at: Mapped[datetime] = mapped_column(TS, default=now, index=True)
+
+
+class TripPhoto(Base):
+    __tablename__ = "trip_photos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id"), index=True)
+    stop_id: Mapped[int | None] = mapped_column(ForeignKey("trip_stops.id"))
+    kind: Mapped[str] = mapped_column(String(10))  # pickup | plant | issue
+    photo_key: Mapped[str] = mapped_column(String(200))
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    note: Mapped[str | None] = mapped_column(Text)
+    taken_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(TS, default=now)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id"), primary_key=True)
+    amount_due: Mapped[int] = mapped_column(Integer)
+    amount_paid: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ReportFollowUp(Base):
+    """Responder call-back time, tanker number plate and enforcement outcome."""
+    __tablename__ = "report_followups"
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"), primary_key=True)
+    called_back_at: Mapped[datetime | None] = mapped_column(TS)
+    plate: Mapped[str | None] = mapped_column(String(20))
+    outcome: Mapped[str | None] = mapped_column(Text)

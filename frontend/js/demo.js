@@ -24,7 +24,7 @@ const DEMO=[
  run:async()=>{go("flags");await wait(900);fs=D.flag.id;draw();await wait(2600);dec(D.flag.id,"Asked operator to explain");await wait(1200)}},
 {t:"Everyone sees ward-level proof, never names",h:"सब को वार्ड-स्तर का सबूत, नाम कभी नहीं",d:"The public page shows tanks emptied on schedule, confirmed drops and hotspots. No names, phone numbers or exact addresses.",dh:"सार्वजनिक पेज पर वार्ड-स्तर के आँकड़े हैं। नाम, फ़ोन या पते नहीं।",
  run:async()=>{go("pub");await wait(1500)}}];
-function startDemo(){if(D.ran){location.href=location.pathname+"?demo=1#bot";return}
+function startDemo(){if(logged)return say("Sign out to run the guided demo");if(D.ran){location.href=location.pathname+"?demo=1#bot";return}
 D.i=-1;D.run=0;D.auto=0;document.body.classList.add("demo");demoNext()}
 async function demoNext(){if(D.run)return;if(D.i>=DEMO.length-1){D.i=DEMO.length;D.auto=0;D.ran=1;demoUI();return}
 D.i++;D.run=1;D.ran=1;closeReceipt();demoUI();try{await DEMO[D.i].run()}catch(e){console.error(e)}D.run=0;demoUI();

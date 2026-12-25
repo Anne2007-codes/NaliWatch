@@ -44,8 +44,10 @@ def create_report(db, user: User, *, lat: float, lng: float, text: str | None = 
     cls = classifier.classify(photo, full_text)
     if cls.shows_interior:
         raise Rejected("Please do not send photos of the inside of a home. Send a photo of the tank area or the problem outside.")
-    if cls.fallback and claimed_type in ("overflow", "dumping", "manual_cleaning"):
-        cls.type = claimed_type  # reporter's own label, still goes to review below unless manual cleaning
+    if claimed_type == "manual_cleaning" or (cls.fallback and claimed_type in ("overflow", "dumping")):
+        cls.type = claimed_type
+        if claimed_type == "manual_cleaning":
+            cls.severity = 3  # reporter's own label, still goes to review below unless manual cleaning
 
     photo_key = None
     if photo:

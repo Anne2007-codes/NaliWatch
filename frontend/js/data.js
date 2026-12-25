@@ -48,7 +48,7 @@ const typeName={overflow:"Overflow",dumping:"Dumping",manual:"Manual cleaning"};
 const ops=[{n:"GreenFlow Desludgers",c:"HR-DS-0412",v:"2027-03-31",s:"Valid"},{n:"Clean Tank Services",c:"HR-DS-0188",v:"2026-12-05",s:"Expiring"},{n:"Jal Seva Co.",c:"HR-DS-0097",v:"2026-09-30",s:"Expired"}];
 const plants=[{n:"Hisar STP 1",a:"HSP-2210",g:"150 m geofence",v:"2028-01-01"}];
 const drivers=["Ramesh","Sunil","Imran"],vehs=[["HR-20-1123",4000],["HR-20-4410",6000]];
-let tol=5,dv="Ramesh",fs=null;
+let tol=10,dv="Ramesh",fs=null;
 const audit=[["09:12","Admin added plant Hisar STP 1"],["09:05","Officer decided on F-3: Cleared: GPS fault"],["08:50","TR-291 verified at plant"]];
 const trips=[
 {id:"TR-285",driver:"Sunil",veh:"HR-20-4410",stops:[{k:"T-103",vol:1500,d:1}],st:"verified",recv:1480,gap:0},
@@ -65,7 +65,8 @@ const flags=[
 trips.forEach(tr=>tr.stops.forEach(s=>{const o=tanks.find(x=>x.id==s.k);if(o)o.job="trip"}));
 const aud=a=>audit.unshift([new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),a]);
 const pumped=tr=>tr.stops.reduce((a,s)=>a+s.vol,0);
-const stTag=s=>`<span class="tag ${s=="verified"?"t-g":s=="flagged"?"t-r":"t-y"}">${s}</span>`;
+const stTag=s=>`<span class="tag ${s=="verified"||s=="cleared"?"t-g":s=="flagged"?"t-r":"t-y"}">${s}</span>`;
+ops.forEach(o=>{const n=(new Date(o.v+"T23:59:59")-Date.now())/864e5;o.s=n<0?"Expired":n<=30?"Expiring":"Valid"});
 const pend=()=>tanks.filter(x=>(x.due<=5||x.booked)&&!x.job);
 const ll2=(x,y)=>[75.703+x/600*0.034,29.1665-y/400*0.022];
 const MOCK={tanks:tanks.slice(),reports:reports.slice(),clusters:clusters.slice(),health:health.slice(),trips:trips.slice(),flags:flags.slice()};
@@ -83,7 +84,7 @@ function hydrateFromApi(payload){
   if(me&&me.role==="household") tanks.forEach(t=>t.own=1);
   if(payload.reports) fill(reports,(payload.reports||[]).map(r=>{const p=xy(r.lat,r.lng),t=mapType(r.type);return{id:"R-"+r.id,rawId:r.id,type:t,sev:r.severity||1,conf:r.confidence||0,x:p.x,y:p.y,age:r.created_at?Math.max(0,Math.round((Date.now()-new Date(r.created_at))/86400000)):0,why:r.summary||r.text||r.ai_reason||"",lat:r.lat,lng:r.lng}}));
   if(payload.health) fill(health,(payload.health||[]).map(h=>{const p=xy(h.lat,h.lng);return{area:h.ward||"Area",x:p.x,y:p.y,n:h.case_count,sym:(h.symptoms||[]).join(", ")||"—"}}));
-  if(payload.trips) fill(trips,(payload.trips||[]).map(tr=>({id:"TR-"+tr.id,rawId:tr.id,driver:(tr.driver&&tr.driver.name)||"—",veh:(tr.vehicle&&tr.vehicle.plate)||"",stops:(tr.stops||[]).map(s=>({k:s.job_id?"T-"+s.job_id:s.address,id:s.id,vol:s.volume_pumped_litres||s.estimated_litres||0,d:s.confirmed?1:0})),st:tr.status==="closed_reviewed"?"flagged":tr.status,recv:null,gap:0})));
+  if(payload.trips) fill(trips,(payload.trips||[]).map(tr=>({id:"TR-"+tr.id,rawId:tr.id,driver:(tr.driver&&tr.driver.name)||"—",veh:(tr.vehicle&&tr.vehicle.plate)||"",stops:(tr.stops||[]).map(s=>({k:s.job_id?"T-"+s.job_id:s.address,id:s.id,addr:s.address,vol:s.volume_pumped_litres||s.estimated_litres||0,d:s.confirmed?1:0})),raw:tr.status,st:tr.status==="closed_reviewed"?"cleared":tr.status==="in_progress"?"planned":tr.status==="awaiting_plant"?(tr.at_plant?"arrived":"enroute"):tr.status,recv:null,gap:0})));
   if(payload.flags) fill(flags,(payload.flags||[]).map(f=>({id:"F-"+f.id,rawId:f.id,trip:f.trip_id?"TR-"+f.trip_id:"",why:(f.reason||"")+(f.detail?": "+(typeof f.detail==="string"?f.detail:JSON.stringify(f.detail)):""),st:f.status==="open"||f.status==="needs_info"?"open":"closed",dec:f.decision||f.review_note||""})));
   if(payload.clusters) fill(clusters,(payload.clusters||[]).map(c=>{const p=xy(c.lat,c.lng);return{id:c.id,x:p.x,y:p.y,r:Math.max(40,Math.min(90,(c.radius_m||150)/3)),score:Math.round(c.score||0),note:c.status+" · "+(c.reports||0)+" reports"}}));
 }
@@ -103,6 +104,8 @@ async function loadLive(){
   if(!ok){nwLive=false;return}
   const clustersIn=layers&&layers.clusters?layers.clusters.features.map(f=>{const g=f.geometry||{},c=(g.coordinates||[null,null]);return{id:f.properties.id,lng:c[0],lat:c[1],radius_m:f.properties.radius_m,score:f.properties.score,status:f.properties.status,reports:f.properties.reports}}):null;
   hydrateFromApi({tanks:tk,reports:rp,trips:tr,flags:fl,health:hs,clusters:clustersIn});
-  if(jb&&tanks.length){jb.forEach(j=>{const o=tanks.find(x=>x.rawId===j.tank_id);if(o){o.booked=j.status+" · job "+j.id;if(j.status!=="pending")o.job="trip"}})}
+  (jb||[]).forEach(j=>{let o=tanks.find(x=>x.rawId===j.tank_id);if(!o){o={id:"T-"+j.tank_id,rawId:j.tank_id,addr:j.address||"",x:0,y:0,cap:j.estimated_litres*3,occ:4,due:0};tanks.push(o)}if(["completed","cancelled"].includes(j.status)&&o.jobId)return;o.jobId=j.id;o.booked=j.status+" · job "+j.id;o.job=j.status==="scheduled"?"accepted":["pending","offered"].includes(j.status)?undefined:"trip"});
+  if(me&&me.role==="household"){const cs=await settled(api.get("/jobs/codes"),[]);tanks.forEach(o=>o.code=(cs.find(c=>c.tank_id===o.rawId)||{}).code);
+    const rp2=rp||[];reports.forEach(r=>r.status=(rp2.find(x=>x.id===r.rawId)||{}).status)}
   nwLive=true;
 }
